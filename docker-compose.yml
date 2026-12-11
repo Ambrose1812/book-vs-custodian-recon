@@ -36,6 +36,10 @@ x-airflow-common: &airflow-common
   depends_on: &airflow-common-depends-on
     airflow-db:
       condition: service_healthy
+    # Pipeline tasks run inside the scheduler and connect to the warehouse, so Airflow
+    # waits until the warehouse accepts connections, not just until its container starts.
+    postgres:
+      condition: service_healthy
 
 services:
   postgres:
@@ -49,6 +53,12 @@ services:
       - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # $$ defers the variables to the container, so this reads its own user and database.
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      retries: 5
+      start_period: 5s
 
   airflow-db:
     image: postgres:16

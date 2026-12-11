@@ -1,0 +1,51 @@
+# Builds the Airflow image and checks it can run the pipeline, but only when something
+# that goes into the image or the compose stack changes. The build takes minutes, so it
+# does not run on every push; the main CI workflow covers code and dbt changes.
+#
+# It checks that: the compose file is valid, the image builds from the pinned versions,
+# the pipeline's tools and libraries import inside it, and the DAG file loads.
+# It does not start the stack or run the DAG: that needs the data and API keys.
+name: Docker image
+
+on:
+  push:
+    paths:
+      - "docker/**"
+      - "docker-compose.yml"
+      - "dags/**"
+      - ".github/workflows/docker.yml"
+  pull_request:
+    paths:
+      - "docker/**"
+      - "docker-compose.yml"
+      - "dags/**"
+      - ".github/workflows/docker.yml"
+  workflow_dispatch:        # lets me run it by hand from the Actions tab
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      POSTGRES_USER: recon
+      POSTGRES_PASSWORD: ci_only_pw
+      POSTGRES_DB: recon
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Validate the compose file
+        run: docker compose config --quiet
+
+      - name: Build the Airflow image
+        run: docker build -t recon-airflow:ci docker/airflow
+
+      - name: Pipeline tools run inside the image
+        run: |
+          docker run --rm --entrypoint /home/airflow/pipeline-venv/bin/dbt recon-airflow:ci --version
+          docker run --rm --entrypoint /home/airflow/pipeline-venv/bin/python recon-airflow:ci \
+            -c "import pandas, pyarrow, sqlalchemy, psycopg2, dotenv, requests; print('pipeline imports ok')"
+
+      - name: The DAG file loads
+        run: |
+          docker run --rm --entrypoint python -v "$PWD/dags:/opt/airflow/dags" recon-airflow:ci \
+            /opt/airflow/dags/recon_pipeline.py
