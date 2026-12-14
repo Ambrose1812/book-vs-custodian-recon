@@ -14,3 +14,19 @@ recon_dbt:
       dbname: "{{ env_var('POSTGRES_DB') }}"
       schema: public
       threads: 4
+
+    # Snowflake target: run with `dbt <command> --target snowflake`.
+    # Logs in as the RECON_SVC service user with a key pair (no password), and works
+    # through the RECON_PIPELINE role on the RECON_WH warehouse. See snowflake/setup.sql.
+    # The Airflow containers do not have the private key yet, so the DAG keeps using
+    # the dev (Postgres) target until that step is built.
+    snowflake:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER', 'RECON_SVC') }}"
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH') }}"
+      role: RECON_PIPELINE
+      warehouse: RECON_WH
+      database: RECON
+      schema: STAGING
+      threads: 4

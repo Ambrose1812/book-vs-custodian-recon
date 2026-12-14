@@ -6,3 +6,9 @@ data/
 logs/
 dbt/logs/
 dbt/profiles/.user.yml
+
+# Key material and credentials: never commit these
+*.p8
+*.pem
+*.key
+.snowflake/
